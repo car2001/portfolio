@@ -1,4 +1,4 @@
-# Casos de estudio · Carlos Pingo
+# Proyectos · Carlos Pingo
 
 ## Español
 
@@ -6,189 +6,219 @@
 
 Del catálogo del restaurante a una carta diaria que se comparte por enlace, QR o imagen.
 
-#### Tecnologías
-
 Next.js · TypeScript · Supabase · PostgreSQL · Tailwind CSS
 
-#### Problema
+#### El desafío
 
-Los restaurantes necesitan actualizar su oferta del día, reutilizar platos y distribuir una carta que se mantenga accesible desde un mismo enlace.
+La pizarra, los estados de WhatsApp y las imágenes funcionan para anunciar el menú de hoy, pero cada cambio obliga a editar y redistribuir la carta. Acoté el MVP al catálogo, la preparación diaria y la publicación. Pedidos, carrito, checkout, inventario y facturación quedaron fuera de esa primera validación.
 
-#### Solución
+#### Cómo lo construí
 
-Un panel permite mantener el catálogo, preparar y publicar la carta. Una ruta pública sirve la carta por identificador del restaurante.
+Construí un panel que reutiliza platos y plantillas, permite ajustar la oferta del día y la publica en una dirección estable por restaurante. El mismo flujo ofrece vista previa y exportación de imágenes para compartir sin depender de un canal de pago.
 
-#### Arquitectura
+#### Arquitectura del sistema
 
-App Router separa el panel de la ruta pública. Las acciones y consultas del servidor conectan con Supabase. El modelo distingue restaurante, catálogo, plantillas y ofertas, con migraciones PostgreSQL para historial y apariencia.
+**Acceso al panel multiempresa**
 
-Panel y carta pública → Acciones y consultas Next.js → Supabase · Auth, PostgreSQL y Storage
+Operador autenticado → Membresía y permisos por restaurante → RLS y claves por restaurante → Datos del restaurante autorizado
 
-#### Funcionalidades
+**De borrador a carta pública**
 
-Inicio de sesión, incorporación, gestión de platos y categorías, tipos de menú, publicación, QR y exportación PNG.
+Catálogo y preparación diaria → RPC valida y publica → Snapshots selectivos → RPC pública por url_slug
 
-#### Desafíos técnicos
+#### Decisiones clave
 
-Mantener la coherencia entre el menú editable, su versión publicada y la salida paginada en imágenes.
+##### Aislamiento en PostgreSQL
 
-#### Decisiones de ingeniería
+- **Alternativas y restricciones** · Filtrar por restaurante en la aplicación o reforzar el límite en la base compartida.
+- **Decisión e implementación** · Elegí Supabase y PostgreSQL con RLS. Las políticas consultan membresías y permisos, y las claves compuestas mantienen las relaciones dentro del restaurante. Un operador de A y otro de B usan la misma infraestructura con acceso limitado a sus datos.
+- **Beneficios y trade-offs** · La autorización se aplica incluso si una consulta del cliente omite un filtro. Cada política, función privilegiada y nueva relación requiere pruebas de aislamiento.
 
-Separar catálogo, plantillas y publicación diaria. Aplicar políticas de acceso en PostgreSQL y endurecer las funciones de incorporación mediante migraciones.
+##### Permisos por membresía
 
-#### Evidencia verificable
+- **Alternativas y restricciones** · Un rol único en el usuario simplifica el inicio, pero limita las responsabilidades por restaurante.
+- **Decisión e implementación** · Separé las relaciones usuario–restaurante, roles y permisos. La migración inicial asigna administrador y editor de menú. Mesero y cajero son perfiles previstos.
+- **Beneficios y trade-offs** · Se pueden añadir perfiles con granularidad sin cambiar la entidad de usuario. Las asignaciones y revocaciones deben mantenerse explícitas.
 
-La revisión encontró rutas de panel y carta pública, migraciones activas, pruebas unitarias e integración local SQL y HTTP, y un flujo de comprobación en GitHub Actions.
+##### Publicación transaccional
 
-#### Estado actual
+- **Alternativas y restricciones** · Servir directamente la oferta editable o validar y cambiar su estado mediante una operación controlada.
+- **Decisión e implementación** · La RPC comprueba permiso, fecha de Lima, restaurante activo, productos y reglas comerciales. Usa bloqueos NOWAIT sobre la carta y el catálogo pertinente, y publica en la misma transacción. La preparación copia valores de la plantilla y la publicación conserva snapshots selectivos de apariencia y medios.
+- **Beneficios y trade-offs** · La contención se devuelve para reintento. La publicación admite retiro y la lectura pública todavía usa datos actuales, como el nombre del restaurante y la disponibilidad según el catálogo.
 
-MVP con implementación local revisada. El directorio de propuestas conserva exploraciones que requieren confirmación individual. Despliegue público y adopción pendientes de verificar.
+##### Lectura pública acotada
 
-#### Repositorio y demostración
+- **Alternativas y restricciones** · Exponer tablas al navegador anónimo o entregar una respuesta pública diseñada para la carta.
+- **Decisión e implementación** · La ruta pública resuelve url_slug y usa una RPC con permisos de ejecución granulares. La función comprueba restaurante activo, fecha y estado publicado, y construye el JSON público. Las tablas de gestión conservan RLS.
+- **Beneficios y trade-offs** · El enlace permanece estable para compartir. Cambiar la estructura pública exige mantener el contrato y revisar cada campo expuesto.
 
-Enlace público pendiente de verificación.
+##### Precio comercial y precio de referencia
+
+- **Alternativas y restricciones** · Un precio por plato resulta ambiguo cuando el mismo producto está a la carta, incluido en un menú o sujeto a suplemento.
+- **Decisión e implementación** · Modelé el precio individual de catálogo, la oferta fija y la variable, sus componentes y ajustes. La publicación exige un componente conductor en la oferta variable, precio efectivo para sus opciones disponibles y cantidades alcanzables con productos activos.
+- **Beneficios y trade-offs** · El restaurante puede combinar condiciones reales de venta. El editor debe explicar qué cobra el menú, qué se suma y qué informa el catálogo.
+
+##### Una carta para web, vista previa e imagen
+
+- **Alternativas y restricciones** · Un renderizador dedicado en servidor simplifica el entorno gráfico; capturar en el navegador reduce la infraestructura.
+- **Decisión e implementación** · La exportación por lotes carga SnapDOM bajo demanda. La carta pública, vista previa y exportación reutilizan representación editorial y datos normalizados. El navegador pagina, prepara recursos y exporta PNG. Para compartir utilicé el enlace estable, QR, Web Share cuando está disponible y la opción de abrir WhatsApp con el enlace.
+- **Beneficios y trade-offs** · El flujo básico evita un microservicio y una API de mensajería pagada. Fuentes, fotos, resolución, tamaño de página y capacidades de compartir varían por navegador. Un PNG refleja el momento de captura; el enlace sigue mostrando la carta vigente.
+
+#### Calidad y evolución
+
+La suite de Node del commit 42e07cb pasó 244 de 244 pruebas en una copia local. El repositorio también mantiene pruebas de integración HTTP y SQL sobre aislamiento, permisos, concurrencia, atomicidad, precios y suplementos. El resultado de 244 corresponde a tests/*.test.mjs y excluye esas suites de integración.
+
+La demo local cubrió panel, catálogo, configuración y carta pública en escritorio y móvil con datos ficticios. La distribución básica incluye enlace e imagen. Automatizar el envío por WhatsApp queda como exploración.
 
 ### File Management API
 
 Gestión de archivos con una API REST, metadatos relacionales y almacenamiento desacoplado.
 
-#### Tecnologías
-
 Java 17 · Spring Boot · Spring Security · PostgreSQL · Redis · Docker
 
-#### Problema
+#### El desafío
 
-Una aplicación que recibe archivos necesita coordinar el contenido binario con sus metadatos y controlar el acceso a las operaciones.
+Construí este proyecto para consolidar backend con Java y Spring Boot. Cargar un archivo implica recibir bytes no confiables, registrar metadatos y devolver errores consistentes a clientes con permisos distintos.
 
-#### Solución
+#### Cómo lo construí
 
-Un servicio HTTP centraliza la carga, descarga y eliminación, con validación de tipos y respuestas de error estructuradas.
+Implementé operaciones REST de carga, consulta, descarga y eliminación. El controlador expone el contrato HTTP, el servicio orquesta la operación, JPA persiste el registro y FileStorage encapsula los binarios.
 
-#### Arquitectura
+#### Arquitectura del sistema
 
-Controlador REST, servicio, repositorio JPA y una interfaz FileStorage con implementación local. FileEntity representa los metadatos persistidos.
+**Identidad y acceso a archivos**
 
-Cliente REST → Spring Security y controlador → Servicio de archivos → PostgreSQL y sistema de archivos
+Cliente solicita identidad → Servicio de autenticación emite JWT → Spring Security valida JWT y autoridades → Operación de archivo autorizada
 
-#### Funcionalidades
+**Borde HTTP y almacenamiento**
 
-El árbol contiene operaciones de archivos, configuración de seguridad, limitación de solicitudes y componentes de caché y resiliencia.
+Carga multipart → Validación del servicio → FileStorage local → Metadatos en PostgreSQL
 
-#### Desafíos técnicos
+#### Decisiones clave
 
-Gestionar la frontera entre almacenamiento binario, persistencia relacional y respuestas HTTP ante errores.
+##### Del acceso básico a identidad separada
 
-#### Decisiones de ingeniería
+- **Alternativas y restricciones** · Durante el aprendizaje, la autenticación básica servía como punto de partida. Separar identidad y recursos permite verificar permisos por operación.
+- **Decisión e implementación** · El servicio de identidad autentica usuarios y emite JWT. El servicio de archivos valida el token como resource server y aplica autoridades de lectura, escritura y eliminación. Hay filtros para credenciales entre servicios.
+- **Beneficios y trade-offs** · Emitir y consumir identidad por separado delimita responsabilidades. Sigue siendo necesario coordinar claves, claims y permisos; el despliegue integrado queda por verificar.
 
-Usar una interfaz para aislar el almacenamiento local y filtros de Spring Security para separar los mecanismos de acceso.
+##### Validar bytes antes de persistir
 
-#### Evidencia verificable
+- **Alternativas y restricciones** · La extensión y el Content-Type los declara el cliente. Son insuficientes como evidencia del contenido.
+- **Decisión e implementación** · Rechazo archivos vacíos o mayores de 5 MB en el servicio, verifico la lista de tipos permitidos y comparo el Content-Type con la firma inicial de PDF, PNG o JPEG. La extensión no funciona como comprobación independiente en el flujo actual.
+- **Beneficios y trade-offs** · La firma reduce errores de clasificación, pero no valida todo el contenido. El rechazo por tipo en el servicio usa 400; no se acredita un 415 específico para ese caso.
 
-El código incluye controlador, servicio, entidad, repositorio, almacenamiento local, Dockerfile y una prueba de contexto.
+##### Errores y almacenamiento diferenciados
 
-#### Estado actual
+- **Alternativas y restricciones** · Guardar archivos como blobs en la base o almacenar los bytes por separado y mantener índices relacionales.
+- **Decisión e implementación** · Usé PostgreSQL para identificador, nombre, tipo, tamaño y ruta, y LocalFileStorage para el contenido. Centralicé el 400 de validación, 404 de archivo ausente y 413 del límite multipart. Spring Security distingue 401 de autenticación y 403 de autorización.
+- **Beneficios y trade-offs** · Consultar metadatos no exige leer el archivo. La consistencia entre sistema de archivos y base sigue siendo un punto explícito ante fallos parciales.
 
-Prototipo backend inspeccionado. Cobertura de integración, comportamiento bajo carga y despliegue pendientes de verificar.
+##### Resiliencia como experimento verificable
 
-#### Repositorio y demostración
+- **Alternativas y restricciones** · Aislar fallos de integración requiere medir límites reales de concurrencia y espera.
+- **Decisión e implementación** · Incorporé Redis y rutas diagnósticas con Retry, CircuitBreaker y Bulkhead. El código dispone de experimentos de latencia y aislamiento; las garantías bajo carga quedan fuera del resultado demostrado.
+- **Beneficios y trade-offs** · Los ensayos aíslan conceptos útiles. La prueba concurrente de Bulkhead y su combinación con Timeout siguen siendo objetivos de validación.
 
-Enlace público pendiente de verificación.
+#### Calidad y evolución
+
+File Management tiene una prueba de contexto. El proyecto de identidad añade pruebas con JUnit y Mockito para el servicio de usuarios y MockMvc para el contrato del controlador. Swagger se comprobó con PostgreSQL y Redis de demostración mediante un ajuste de inicialización aplicado solo a una copia temporal.
+
+El Dockerfile y el perfil Docker preparan el servicio para un entorno con red y dependencias separadas. Los volúmenes duraderos para PostgreSQL y los archivos son una decisión de despliegue pendiente de comprobar. Redis y Resilience4j tienen componentes experimentales. Arquitectura hexagonal completa, WebFlux y la verificación de dos solicitudes concurrentes aceptadas y una tercera rechazada, seguida de la combinación con Timeout, quedan como trabajo futuro.
 
 ### Quipuk
 
 Gestión financiera móvil con transacciones, presupuestos y flujos tributarios.
 
-#### Tecnologías
-
 React Native · Expo · TypeScript · GraphQL · Jest
 
-#### Problema
+#### El desafío
 
-Registrar movimientos y preparar trámites tributarios desde el teléfono requiere integrar datos financieros, formularios y sesiones.
+Los trámites tributarios comparten pasos, pero cambian las preguntas, las casillas y las validaciones. Replicar cada pantalla habría multiplicado el mantenimiento y el riesgo de inconsistencias al importar datos.
 
-#### Solución
+#### Cómo lo construí
 
-El cliente reúne transacciones, presupuestos y flujos tributarios. El CV documenta participación en el módulo de declaraciones, incluidos formularios configurables e importación de datos.
+Mi contribución se centró en el módulo de declaraciones: formularios dinámicos en React Native, APIs y lógica de cálculo en NestJS e importación tributaria con automatización Playwright. Las transacciones, presupuestos y otros servicios que presenta Quipuk pertenecen al producto general.
 
-#### Arquitectura
+#### Arquitectura del sistema
 
-Pantallas, servicios y operaciones GraphQL organizan el cliente móvil. Los contratos incluyen transacciones, categorías, presupuestos y tributos. La persistencia del servidor queda fuera de la revisión.
+**Declaración con datos importados**
 
-Pantallas React Native → Servicios, sesión y cola local → API GraphQL y REST
+Trámite en React Native → Configuración y validación de preguntas → API NestJS e importación SUNAT → Respuestas normalizadas y cálculo
 
-#### Funcionalidades
+**Automatización tributaria**
 
-El cliente incluye gestión de sesión, PIN y biometría, cola de transacciones, flujos tributarios y procesamiento de comprobantes compartidos.
+Servicio de autenticación tributaria → Contexto de navegador Playwright → Obtención y mapeo de casillas → Datos del trámite
 
-#### Desafíos técnicos
+#### Decisiones clave
 
-Coordinar el estado de sesión, las operaciones que se encolan sin conectividad y la entrada de datos desde otras aplicaciones.
+##### Formularios configurables
 
-#### Decisiones de ingeniería
+- **Alternativas y restricciones** · Pantallas independientes por trámite o una estructura común con variantes de preguntas.
+- **Decisión e implementación** · Implementé un flujo de preguntas configurables y mapeo de datos SUNAT a las respuestas del formulario. La configuración permite reutilizar interacción y navegación mientras cada trámite conserva sus reglas.
+- **Beneficios y trade-offs** · Reduce duplicación y facilita cambios. El registro de preguntas y las reglas deben evolucionar juntos y validarse cuando se agregan casillas.
 
-Encapsular servicios GraphQL y REST, usar almacenamiento seguro para la sesión y separar la cola local de las pantallas.
+##### Sesión e integración externa
 
-#### Evidencia verificable
+- **Alternativas y restricciones** · La importación depende de autenticación externa, navegación y formatos que pueden cambiar.
+- **Decisión e implementación** · La POC separa el inicio de sesión SUNAT del procesamiento tributario. Playwright abre contextos de navegador para la automatización, y los servicios convierten el resultado en datos utilizables por el cálculo.
+- **Beneficios y trade-offs** · Se evita acoplar la interfaz móvil con cada detalle de navegación externa. Cambios de sesión, validación y disponibilidad del tercero requieren verificación específica.
 
-Se revisaron contratos del cliente, servicios relacionados y pruebas Jest de autenticación, guardado de transacciones y lectura de comprobantes. Existe un workflow Android de release.
+##### Cálculo con contratos tipados
 
-#### Estado actual
+- **Alternativas y restricciones** · Los valores traídos de SUNAT y los contestados por la persona deben resolverse en un formato común.
+- **Decisión e implementación** · El cliente transforma casillas en respuestas del trámite. Los DTO de NestJS separan entradas de cálculo por categoría de renta, y los servicios implementan el cálculo correspondiente.
+- **Beneficios y trade-offs** · Facilita probar el dominio frente a distintos datos de entrada. La validez de cada resultado depende del trámite, la normalización y sus reglas vigentes.
 
-Cliente móvil inspeccionado. Los requisitos de backend documentados se consideran pendientes de corroboración. Distribución y comportamiento de servicios remotos pendientes de verificar.
+#### Calidad y evolución
 
-#### Repositorio y demostración
+El cliente incluye tipos de preguntas, registro de categorías y transformaciones de respuestas. La POC NestJS contiene contratos de cálculo, entidades tributarias, autenticación SUNAT y pruebas de controladores y servicios. El CV respalda mi participación en esa línea de trabajo.
 
-Enlace público pendiente de verificación.
+La automatización depende del comportamiento y las sesiones del servicio externo. El cliente y la POC permiten demostrar el diseño; la cobertura del flujo completo contra SUNAT en producción queda sin corroborar en este portafolio.
 
 ### Apio Detection
 
 Prototipos para localizar indicios de mosca minadora en imágenes de apio, con inferencia web alojada y un cliente Python independiente.
 
-#### Tecnologías
-
 React · Vite · Material UI · Axios · Roboflow · Python · PyTorch · YOLOv5 · OpenCV
 
-#### Problema
+#### El desafío
 
-Al revisar fotografías de cultivos de apio, una persona necesita localizar visualmente las zonas que podrían mostrar indicios de mosca minadora.
+Una foto de una hoja puede contener varios indicios de daño. El objetivo era ayudar a localizar indicios compatibles con mosca minadora y entregar una imagen anotada que pudiera revisarse visualmente.
 
-#### Solución
+#### Cómo lo construí
 
-El prototipo web permite elegir una imagen y visualizar una respuesta anotada. Una implementación Python separada ofrece inferencia con pesos locales y herramientas de imagen y vídeo.
+Implementé una interfaz web para seleccionar y previsualizar fotos, enviarlas a inferencia y mostrar el resultado anotado. Un cliente Python independiente permite trabajar con pesos locales y entradas de imagen o cámara.
 
-#### Arquitectura
+#### Arquitectura del sistema
 
-El cliente Vite y React convierte el archivo a Base64 y usa Axios para invocar directamente la API alojada de Roboflow. Recibe bytes de una imagen y la dibuja en un canvas. En un flujo separado, PyTorch carga un archivo de pesos local mediante torch.hub y OpenCV y Pillow manejan la entrada y salida. Un tercer repositorio contiene datos y utilidades de preprocesado. El código revisado no vincula esos tres componentes mediante un backend Java.
+**Inferencia alojada**
 
-Imagen elegida en el navegador → React y Axios envían Base64 → Inferencia alojada en Roboflow → Imagen JPEG anotada en canvas
+Foto elegida → React prepara Base64 → Roboflow devuelve JPEG anotado → Canvas muestra el resultado
 
-Imagen o fuente de vídeo → Python carga pesos locales con PyTorch → YOLOv5 anota las detecciones → Vista de escritorio o salida de script
+**Inferencia independiente**
 
-#### Funcionalidades
+Imagen o cámara → OpenCV y pesos YOLOv5 → Anotaciones del detector → Vista Python o exportación
 
-La interfaz web implementa selección y vista previa, estado de carga, manejo de errores, cambio de tema y visualización del resultado. La variante Python incluye interfaz Tkinter y scripts para procesar imágenes y vídeo con salida anotada.
+#### Decisiones clave
 
-![Cliente web de Apio Detection con una fotografía de una hoja de apio seleccionada.](public/projects/apio-upload.png)
+##### Interfaz separada de la inferencia
 
-Captura real del cliente web compilado localmente, con la vista previa antes de enviar la imagen.
+- **Alternativas y restricciones** · Ejecutar el modelo junto con la interfaz o delegar inferencia y anotación a un servicio.
+- **Decisión e implementación** · El cliente React prepara Base64 y llama al servicio alojado de Roboflow. El servicio entrega un JPEG anotado que la interfaz convierte a una URL de objeto y dibuja en canvas.
+- **Beneficios y trade-offs** · El navegador controla la selección, carga y presentación sin cargar pesos. La variante web depende de conectividad y aún requiere corregir el manejo de credenciales del prototipo.
 
-#### Desafíos técnicos
+##### Variante de inferencia local
 
-El flujo web debe mantener el estado de la vista mientras codifica el archivo y decodifica una respuesta binaria. En el flujo Python, la carga de pesos y el procesamiento de cuadros dependen del entorno de ejecución y las bibliotecas instaladas.
+- **Alternativas y restricciones** · Usar el endpoint alojado en todos los escenarios o habilitar un flujo separado para experimentar con imágenes y cámara.
+- **Decisión e implementación** · La variante Python carga pesos YOLOv5 con PyTorch, usa OpenCV para capturar o preparar entradas y renderiza las anotaciones para visualización o exportación. El preprocesado de imágenes está en un proyecto separado.
+- **Beneficios y trade-offs** · Permite experimentar con el flujo de visión fuera del cliente web. Requiere controlar dependencias, pesos y condiciones de captura para repetir los resultados.
 
-#### Decisiones de ingeniería
+#### Calidad y evolución
 
-La interfaz web delega la anotación al servicio alojado y muestra la imagen resultante. Los scripts Python reutilizan pesos locales y realizan inferencia por separado. El preprocesado implementa redimensionado y generadores de imágenes. La procedencia exacta de los pesos y su correspondencia con ese conjunto quedan por verificar.
+El comparador muestra la foto original y un resultado anotado almacenado en el repositorio Python. La etiqueta de la caja corresponde a una detección individual. La evidencia visual no establece la precisión del modelo.
 
-#### Evidencia verificable
-
-La revisión encontró el componente React, el contrato de imagen anotada, el archivo de pesos versionado, los puntos de entrada Python para inferencia y código de preprocesado. No se obtuvieron métricas independientes de precisión ni se ejecutó inferencia con el servicio alojado o con los pesos versionados.
-
-#### Estado actual
-
-Prototipo con implementación inspeccionada en tres repositorios públicos. El entorno alojado, la integración Java mencionada en el CV, las pruebas de precisión y un despliegue integral quedan pendientes de corroborar. El cliente web requiere corregir la exposición de una credencial antes de enlazarlo directamente.
-
-#### Repositorio y demostración
+Faltan una evaluación reproducible y corroborar la procedencia de los pesos. La integración Java mencionada en el CV queda pendiente de evidencia técnica.
 
 https://github.com/car2001/client_api_python
 
@@ -198,188 +228,218 @@ https://github.com/car2001/client_api_python
 
 From a restaurant catalog to a daily menu shared by link, QR or image.
 
-#### Technologies
-
 Next.js · TypeScript · Supabase · PostgreSQL · Tailwind CSS
 
-#### Problem
+#### The challenge
 
-Restaurants need to update daily offerings, reuse dishes and distribute a menu through a stable link.
+Chalkboards, WhatsApp Status and images work for announcing today’s menu, but every change means editing and redistributing it. I scoped the MVP to catalog management, daily preparation and publishing. Ordering, cart, checkout, inventory and invoicing were outside that first validation.
 
-#### Solution
+#### How I built it
 
-A dashboard manages the catalog, prepares and publishes menus. A public route serves menus by restaurant slug.
+I built a dashboard that reuses dishes and templates, lets operators adjust the daily offering and publishes it at a stable address per restaurant. The same workflow offers a preview and image export for sharing without relying on a paid channel.
 
-#### Architecture
+#### System architecture
 
-App Router separates the dashboard from the public route. Server actions and queries connect to Supabase. The data model separates restaurants, catalog, templates and offerings, with PostgreSQL migrations for history and appearance.
+**Multitenant dashboard access**
 
-Dashboard and public menu → Next.js actions and queries → Supabase · Auth, PostgreSQL and Storage
+Authenticated operator → Restaurant membership and permissions → RLS and restaurant-scoped keys → Authorized restaurant data
 
-#### Features
+**From draft to public menu**
 
-Sign-in, onboarding, dish and category management, menu types, publishing, QR and PNG export.
+Catalog and daily preparation → RPC validates and publishes → Selective snapshots → Public RPC by url_slug
 
-#### Technical challenges
+#### Key decisions
 
-Keep the editable menu, its published version and paginated image output consistent.
+##### Isolation in PostgreSQL
 
-#### Engineering decisions
+- **Alternatives and constraints** · Scope queries in the application or enforce the boundary in the shared database.
+- **Decision and implementation** · I chose Supabase and PostgreSQL with RLS. Policies check memberships and permissions, and composite keys scope relationships to a restaurant. Operators from A and B share infrastructure while access stays scoped to their data.
+- **Benefits and trade-offs** · Authorization still applies if a client query omits a filter. Each policy, privileged function and new relationship requires isolation tests.
 
-Separate catalog, templates and daily publishing. Apply PostgreSQL access policies and harden onboarding functions through migrations.
+##### Membership-based permissions
 
-#### Verifiable evidence
+- **Alternatives and constraints** · A single user-level role is simple initially but limits per-restaurant responsibilities.
+- **Decision and implementation** · I separated user–restaurant memberships, roles and permissions. The initial migration assigns administrator and menu editor roles. Waiter and cashier are planned roles.
+- **Benefits and trade-offs** · Profiles can be added with granular permissions without changing the user entity. Assignments and revocations must remain explicit.
 
-The review found dashboard and public menu routes, active migrations, unit and local SQL and HTTP integration tests, and a GitHub Actions check workflow.
+##### Transactional publishing
 
-#### Current status
+- **Alternatives and constraints** · Serve the editable offering directly or validate and publish it through a controlled operation.
+- **Decision and implementation** · The RPC checks permission, Lima date, active restaurant, products and commercial rules. It uses NOWAIT locks on the menu and relevant catalog rows and publishes within the same transaction. Preparation copies template values, and publishing captures selected appearance and media snapshots.
+- **Benefits and trade-offs** · Contention is surfaced for retry. Publication can be withdrawn, and public reads still use live data such as restaurant name and catalog availability.
 
-MVP with a reviewed local implementation. The proposals directory contains explorations that require individual confirmation. Public deployment and adoption remain unverified.
+##### Scoped public reads
 
-#### Repository and demo
+- **Alternatives and constraints** · Expose tables to anonymous browsers or return a public response designed for the menu.
+- **Decision and implementation** · The public route resolves url_slug and uses an RPC with granular execution grants. The function checks active restaurant, date and published status, then builds public JSON. Management tables retain RLS.
+- **Benefits and trade-offs** · The link stays stable for sharing. Changing its payload requires preserving the contract and reviewing exposed fields.
 
-Public link pending verification.
+##### Offer price and reference price
+
+- **Alternatives and constraints** · One dish price becomes ambiguous when the same product is à la carte, included in a set menu or carries a supplement.
+- **Decision and implementation** · I modeled individual catalog pricing, fixed and variable offers, their components and adjustments. Publishing requires a price-driving component for variable offers, effective pricing for its available options and achievable quantities using active products.
+- **Benefits and trade-offs** · Restaurants can combine real sales conditions. The editor must explain the menu charge, additions and catalog reference prices.
+
+##### One menu across web, preview and image
+
+- **Alternatives and constraints** · A dedicated server renderer standardizes the graphics environment; browser capture reduces infrastructure.
+- **Decision and implementation** · Batch export loads SnapDOM on demand. The public menu, preview and export reuse editorial rendering and normalized data. The browser paginates, prepares resources and exports PNG. For sharing I used a stable link, QR, Web Share where available and opening WhatsApp with the link.
+- **Benefits and trade-offs** · The basic workflow avoids a rendering microservice and a paid messaging API. Fonts, photos, resolution, page size and sharing capabilities vary by browser. A PNG reflects capture time; the link continues to show the current menu.
+
+#### Quality and evolution
+
+The Node suite at commit 42e07cb passed all 244 tests in a local copy. The repository also maintains HTTP and SQL integration tests for isolation, permissions, concurrency, atomicity, pricing and supplements. The 244 result covers tests/*.test.mjs and excludes those integration suites.
+
+The local demo covered the dashboard, catalog, setup and public menu on desktop and mobile with fictional data. Basic distribution includes a link and image. Automated WhatsApp delivery remains exploratory.
 
 ### File Management API
 
 A REST API for file management with relational metadata and decoupled storage.
 
-#### Technologies
-
 Java 17 · Spring Boot · Spring Security · PostgreSQL · Redis · Docker
 
-#### Problem
+#### The challenge
 
-An application receiving files needs to coordinate binary data and metadata and control access to operations.
+I built this project to deepen my Java and Spring Boot backend skills. Uploading a file means accepting untrusted bytes, recording metadata and returning consistent errors to clients with different permissions.
 
-#### Solution
+#### How I built it
 
-An HTTP service centralizes upload, download and deletion, with file-type validation and structured errors.
+I implemented REST operations for upload, lookup, download and deletion. The controller exposes the HTTP contract, the service coordinates the work, JPA persists records and FileStorage encapsulates binary data.
 
-#### Architecture
+#### System architecture
 
-A REST controller, service, JPA repository and FileStorage interface with a local implementation. FileEntity represents persisted metadata.
+**Identity and file access**
 
-REST client → Spring Security and controller → File service → PostgreSQL and filesystem
+Client requests identity → Authentication service issues JWT → Spring Security validates JWT and authorities → Authorized file operation
 
-#### Features
+**HTTP boundary and storage**
 
-The source tree contains file operations, security configuration, request limiting, and caching and resilience components.
+Multipart upload → Service validation → Local FileStorage → Metadata in PostgreSQL
 
-#### Technical challenges
+#### Key decisions
 
-Manage the boundary between binary storage, relational persistence and HTTP error responses.
+##### From basic access to separate identity
 
-#### Engineering decisions
+- **Alternatives and constraints** · During development, basic authentication was the starting point. Separating identity and resources lets each operation enforce its own permissions.
+- **Decision and implementation** · The identity service authenticates users and issues JWTs. The file service validates the token as a resource server and enforces read, write and delete authorities. Filters also handle interservice credentials.
+- **Benefits and trade-offs** · Separating identity issuance and consumption clarifies responsibilities. Keys, claims and permissions still require coordination; integrated deployment remains unverified.
 
-Use an interface to isolate local storage and Spring Security filters to separate access mechanisms.
+##### Validate bytes before persisting
 
-#### Verifiable evidence
+- **Alternatives and constraints** · The client supplies the extension and Content-Type. They are insufficient evidence of actual content.
+- **Decision and implementation** · The service rejects empty files and files over 5 MB, checks an allowlist and compares Content-Type against the initial signature of PDF, PNG or JPEG. The current workflow does not use extension as an independent check.
+- **Benefits and trade-offs** · Signature detection reduces misclassification but does not validate the whole document. The service returns 400 for that type rejection; a dedicated 415 for this case is unverified.
 
-The source includes a controller, service, entity, repository, local storage, Dockerfile and a context test.
+##### Distinct errors and storage boundaries
 
-#### Current status
+- **Alternatives and constraints** · Store files as database blobs or keep bytes separate and maintain relational indexes.
+- **Decision and implementation** · I used PostgreSQL for ID, name, type, size and path and LocalFileStorage for content. I centralized 400 validation, 404 missing file and 413 multipart-limit responses. Spring Security distinguishes 401 authentication from 403 authorization.
+- **Benefits and trade-offs** · Looking up metadata does not require reading the file. Consistency between the filesystem and database remains an explicit concern when either operation fails.
 
-Reviewed backend prototype. Integration coverage, load behavior and deployment remain unverified.
+##### Resilience as a verifiable experiment
 
-#### Repository and demo
+- **Alternatives and constraints** · Isolating integration failures requires verifying concurrency and waiting limits.
+- **Decision and implementation** · I added Redis and diagnostic routes with Retry, CircuitBreaker and Bulkhead. The code includes latency and isolation experiments; behavior under load is outside the demonstrated result.
+- **Benefits and trade-offs** · The experiments isolate useful concepts. The concurrent Bulkhead scenario and its combination with Timeout remain validation goals.
 
-Public link pending verification.
+#### Quality and evolution
+
+File Management has a context test. The identity project adds JUnit and Mockito user-service tests and MockMvc coverage for the controller contract. Swagger was checked with demo PostgreSQL and Redis using a startup adjustment made only in a temporary copy.
+
+The Dockerfile and Docker profile prepare the service for a networked environment with separate dependencies. Durable PostgreSQL and file volumes remain a deployment decision to verify. Redis and Resilience4j have experimental components. A complete hexagonal architecture, WebFlux and verification of two concurrent requests admitted and a third rejected, followed by coupling with Timeout, remain future work.
 
 ### Quipuk
 
 Mobile financial management with transactions, budgets and tax workflows.
 
-#### Technologies
-
 React Native · Expo · TypeScript · GraphQL · Jest
 
-#### Problem
+#### The challenge
 
-Recording transactions and preparing tax filings on a phone requires combining financial data, forms and sessions.
+Tax procedures share steps, but their questions, fields and validations vary. Duplicating screens would multiply maintenance and increase the risk of inconsistencies during data import.
 
-#### Solution
+#### How I built it
 
-The client brings together transactions, budgets and tax workflows. The résumé documents work on the filing module, including configurable forms and data import.
+My contribution focused on tax filing: dynamic React Native forms, NestJS APIs and calculation logic, and tax-data import automated with Playwright. Transactions, budgets and other services presented by Quipuk belong to the wider product.
 
-#### Architecture
+#### System architecture
 
-Screens, services and GraphQL operations organize the mobile client. Contracts cover transactions, categories, budgets and taxes. Server persistence was outside the review.
+**Filing with imported data**
 
-React Native screens → Services, session and local queue → GraphQL and REST API
+Procedure in React Native → Question configuration and validation → NestJS API and SUNAT import → Normalized answers and calculation
 
-#### Features
+**Tax automation**
 
-The client includes session management, PIN and biometrics, a transaction queue, tax workflows and processing for shared receipts.
+Tax authentication service → Playwright browser context → Field retrieval and mapping → Procedure data
 
-#### Technical challenges
+#### Key decisions
 
-Coordinate session state, operations queued offline and data entering from other apps.
+##### Configurable forms
 
-#### Engineering decisions
+- **Alternatives and constraints** · Independent screens per procedure or a shared structure with question variants.
+- **Decision and implementation** · I implemented configurable questions and mappings from SUNAT data to form answers. Configuration lets interaction and navigation be reused while each procedure retains its rules.
+- **Benefits and trade-offs** · This reduces duplication and eases changes. The question registry and rules must evolve together and be validated when fields are added.
 
-Encapsulate GraphQL and REST services, use secure session storage and keep the local queue separate from screens.
+##### External integration and sessions
 
-#### Verifiable evidence
+- **Alternatives and constraints** · Import depends on external authentication, navigation and formats that can change.
+- **Decision and implementation** · The proof of concept separates SUNAT sign-in from tax processing. Playwright opens browser contexts for automation, and services transform results into data usable by calculation logic.
+- **Benefits and trade-offs** · The mobile UI stays decoupled from external navigation details. Session changes, validation and third-party availability require targeted checks.
 
-Client contracts, related services and Jest tests for authentication, transaction saving and receipt parsing were reviewed. An Android release workflow exists.
+##### Calculation with typed contracts
 
-#### Current status
+- **Alternatives and constraints** · Values retrieved from SUNAT and entered by the user need a common format.
+- **Decision and implementation** · The client maps tax fields to procedure answers. NestJS DTOs separate calculation inputs by income category, and services implement the corresponding calculations.
+- **Benefits and trade-offs** · This makes the domain easier to test with different inputs. Result validity depends on the procedure, normalization and its applicable rules.
 
-Mobile client reviewed. Documented backend requirements await corroboration. Distribution and remote service behavior remain unverified.
+#### Quality and evolution
 
-#### Repository and demo
+The client includes question types, a category registry and answer transformations. The NestJS proof of concept contains calculation contracts, tax entities, SUNAT authentication, and controller and service tests. My résumé supports my contribution to that work.
 
-Public link pending verification.
+Automation depends on the behavior and sessions of the external service. The client and proof of concept demonstrate the design; full production behavior against SUNAT remains unverified in this portfolio.
 
 ### Apio Detection
 
 Prototypes for locating signs of leafminer damage in celery images, with hosted web inference and a separate Python client.
 
-#### Technologies
-
 React · Vite · Material UI · Axios · Roboflow · Python · PyTorch · YOLOv5 · OpenCV
 
-#### Problem
+#### The challenge
 
-When reviewing celery crop photographs, a person needs to locate areas that may show signs of leafminer damage.
+A leaf photo can show several signs of damage. The goal was to help locate signs consistent with leafminer damage and return an annotated image for visual review.
 
-#### Solution
+#### How I built it
 
-The web prototype lets users select an image and view an annotated response. A separate Python implementation provides inference with local weights and image and video tools.
+I built a web interface to select and preview photos, submit them for inference and display the annotated result. A separate Python client can use local weights and image or camera inputs.
 
-#### Architecture
+#### System architecture
 
-The Vite and React client converts the file to Base64 and uses Axios to call the hosted Roboflow API directly. It receives image bytes and draws them on a canvas. In a separate flow, PyTorch loads local weights through torch.hub and OpenCV and Pillow handle input and output. A third repository contains data and preprocessing utilities. The reviewed code does not connect these three components through a Java backend.
+**Hosted inference**
 
-Image selected in the browser → React and Axios send Base64 → Hosted inference on Roboflow → Annotated JPEG on a canvas
+Selected photo → React prepares Base64 → Roboflow returns annotated JPEG → Canvas displays the result
 
-Image or video source → Python loads local weights with PyTorch → YOLOv5 annotates detections → Desktop view or script output
+**Independent inference**
 
-#### Features
+Image or camera → OpenCV and YOLOv5 weights → Detector annotations → Python view or export
 
-The web interface implements file selection and preview, loading and error states, theme switching and result rendering. The Python variant includes a Tkinter interface and scripts for processing images and video with annotated output.
+#### Key decisions
 
-![Apio Detection web client with a celery leaf photograph selected.](public/projects/apio-upload.png)
+##### UI separate from inference
 
-Screenshot of the locally built web client, showing the preview before submission.
+- **Alternatives and constraints** · Run the model alongside the UI or delegate inference and annotation to a service.
+- **Decision and implementation** · The React client prepares Base64 and calls hosted Roboflow. The service returns an annotated JPEG which the interface converts to an object URL and draws on a canvas.
+- **Benefits and trade-offs** · The browser handles selection, loading and presentation without loading weights. The web variant depends on connectivity and still needs to correct prototype credential handling.
 
-#### Technical challenges
+##### Local inference variant
 
-The web flow must maintain UI state while encoding the file and decoding a binary response. In the Python flow, weight loading and frame processing depend on the runtime and installed libraries.
+- **Alternatives and constraints** · Use the hosted endpoint everywhere or provide a separate workflow for image and camera experiments.
+- **Decision and implementation** · The Python variant loads YOLOv5 weights with PyTorch, uses OpenCV to capture or prepare inputs and renders annotations for viewing or export. Image preprocessing lives in a separate project.
+- **Benefits and trade-offs** · This allows vision workflow experiments outside the web client. Repeating results requires controlling dependencies, weights and capture conditions.
 
-#### Engineering decisions
+#### Quality and evolution
 
-The web interface delegates annotation to the hosted service and displays the returned image. The Python scripts reuse local weights and run inference separately. Preprocessing implements resizing and image generators. The precise provenance of the weights and their relationship to that dataset remain unverified.
+The comparison shows the original photo and an annotated result stored in the Python repository. The box label applies to an individual detection. This visual evidence does not establish model accuracy.
 
-#### Verifiable evidence
-
-The review found the React component, the annotated-image contract, a versioned weight file, Python inference entry points and preprocessing code. No independent accuracy metrics were obtained, and inference was not run against the hosted service or the versioned weights.
-
-#### Current status
-
-Prototype with implementation reviewed across three public repositories. The hosted environment, the Java integration mentioned in the résumé, accuracy testing and an end-to-end deployment remain unverified. The web client needs to address an exposed credential before it can be linked directly.
-
-#### Repository and demo
+Reproducible evaluation and weight provenance remain pending. The Java integration mentioned in the résumé still needs technical evidence.
 
 https://github.com/car2001/client_api_python

@@ -1,22 +1,35 @@
 import { writeFile } from 'node:fs/promises';
-import { headings, locales, projects } from '../content/projects.ts';
+import { locales, projects } from '../content/projects.ts';
+import { narratives } from '../content/engineering.ts';
 
-const lines = ['# Casos de estudio · Carlos Pingo', ''];
+const lines = ['# Proyectos · Carlos Pingo',''];
 for (const locale of locales) {
   const es = locale === 'es';
-  lines.push('## ' + (es ? 'Español' : 'English'), '');
+  lines.push('## ' + (es ? 'Español' : 'English'),'');
   for (const project of projects) {
-    lines.push('### ' + project.name, '', project.summary[locale], '',
-      '#### ' + (es ? 'Tecnologías' : 'Technologies'), '', project.stack.join(' · '), '');
-    project.sections.forEach((section, index) => {
-      lines.push('#### ' + headings[index][locale], '', section[locale], '');
-      if (index === 2 && project.flow) lines.push(project.flow.map(step => step[locale]).join(' → '), '');
-      if (index === 2 && project.secondaryFlow) lines.push(project.secondaryFlow.map(step => step[locale]).join(' → '), '');
-      if (index === 3 && project.screenshot) lines.push('![' + project.screenshot.alt[locale] + '](public' + project.screenshot.src + ')', '', project.screenshot.caption[locale], '');
-    });
-    lines.push('#### ' + (es ? 'Repositorio y demostración' : 'Repository and demo'), '',
-      project.url ?? (es ? 'Enlace público pendiente de verificación.' : 'Public link pending verification.'), '');
+    const current = narratives[project.slug];
+    lines.push('### ' + project.name,'',project.summary[locale],'',project.stack.join(' · '),'');
+    if (!current) {
+      lines.push(...project.sections.flatMap(section => [section[locale],'']));
+      continue;
+    }
+    const blocks = [
+      [es ? 'El desafío' : 'The challenge', current.challenge[locale]],
+      [es ? 'Cómo lo construí' : 'How I built it', current.built[locale]],
+    ];
+    for (const [label,text] of blocks) lines.push('#### ' + label,'',text,'');
+    lines.push('#### ' + (es ? 'Arquitectura del sistema' : 'System architecture'),'');
+    for (const flow of current.flows) lines.push('**' + flow.label[locale] + '**','',flow.steps.map(step => step[locale]).join(' → '),'');
+    lines.push('#### ' + (es ? 'Decisiones clave' : 'Key decisions'),'');
+    for (const decision of current.decisions) lines.push(
+      '##### ' + decision.title[locale],'',
+      '- **' + (es ? 'Alternativas y restricciones' : 'Alternatives and constraints') + '** · ' + decision.options[locale],
+      '- **' + (es ? 'Decisión e implementación' : 'Decision and implementation') + '** · ' + decision.choice[locale],
+      '- **' + (es ? 'Beneficios y trade-offs' : 'Benefits and trade-offs') + '** · ' + decision.trade[locale],
+      '',
+    );
+    lines.push('#### ' + (es ? 'Calidad y evolución' : 'Quality and evolution'),'',current.validation[locale],'',current.evolution[locale],'');
+    if (project.url) lines.push(project.url,'');
   }
-
 }
-await writeFile(new URL('../PORTFOLIO_CONTENT.md', import.meta.url), lines.join('\n'));
+await writeFile(new URL('../PORTFOLIO_CONTENT.md',import.meta.url),lines.join('\n'));

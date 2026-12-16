@@ -29,3 +29,15 @@ La vista previa sirve `out/` en [localhost:4173](http://localhost:4173/). Para v
 - Tras editar casos, ejecuta `npm run content:export` para actualizar el Markdown bilingüe.
 - Los tokens de color y tipografía viven en `app/style.css`. En `public/` están el CV público en español, la imagen social, la captura local de Apio Detection y los archivos de Cloudflare.
 - Consulta [despliegue en Cloudflare](CLOUDFLARE.md) y [traspaso](HANDOFF.md).
+
+## Experiencia V3
+
+La portada presenta flujos interactivos y material visual específico por proyecto. Cada detalle reúne funciones, arquitectura, galería o demostración, evidencia y navegación al proyecto siguiente. La narrativa bilingüe, las decisiones y los flujos viven en `content/engineering.ts`, la ficha y el stack en `content/projects.ts`, y las galerías, enlaces y notas de presentación en `content/showcase.ts`. Las imágenes WebP están en `public/projects/v3/`; su procedencia y las condiciones de reproducción están registradas en HANDOFF.md.
+
+## Identidad de Carlos Pingo
+
+Consulta [la guía de marca](BRAND_GUIDELINES.md) y los recursos reutilizables de `public/brand/`. El correo profesional, el eslogan y las descripciones bilingües se administran en `content/profile.ts`.
+
+## Trayectoria y casos empresariales
+
+La trayectoria, la atribución de cada proyecto y la distinción de competencias están en `content/career.ts`. Los logotipos identificativos viven en `public/organizations/`; su procedencia está en HANDOFF.md. El CV público resume la experiencia y conserva el correo profesional y los enlaces autorizados.

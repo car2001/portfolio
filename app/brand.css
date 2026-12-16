@@ -1,0 +1,29 @@
+.hero-copy .hero-tagline {
+  margin-top:1.25rem;
+  color:var(--fg);
+  font:700 clamp(1.35rem,2.25vw,2.15rem)/1.2 var(--display);
+  letter-spacing:-.035em;
+}
+.hero-copy .hero-tagline + .hero-lead {margin-top:.62rem;max-width:47ch;}
+.monogram {background:transparent;border:0;}
+.monogram img {width:100%;height:100%;display:block;}
+.monogram-light,:root[data-theme="light"] .monogram-dark {display:none;}
+:root[data-theme="light"] .monogram-light {display:grid;}
+.brand-contact {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;}
+.brand-contact .actions {margin-top:.65rem;}
+.email-contact > div {display:flex;gap:.45rem .7rem;flex-wrap:wrap;align-items:center;}
+.email-address,.footer-email {color:var(--accent);overflow-wrap:anywhere;}
+.email-address {font:400 .83rem/1.5 var(--mono);text-decoration:underline;text-underline-offset:.23em;}
+.copy-status {min-height:1.5rem;color:var(--mint);font-size:.82rem;margin-top:.28rem;}
+.footer-identity {display:grid;gap:.28rem;font:400 .74rem/1.45 var(--mono);}
+.footer-email {min-height:26px;display:flex;gap:.42rem;align-items:center;}
+.footer-email .icon {width:.87rem;height:.87rem;}
+@media(max-width:48rem) {
+  .brand-contact {grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:42rem) {
+  .footer-identity {order:3;width:100%;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .v3-home .hero-copy .hero-tagline {animation-delay:105ms;}
+}
