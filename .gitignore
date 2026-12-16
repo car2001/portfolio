@@ -1,0 +1,32 @@
+# Dependencias, compilación y cachés
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.wrangler/
+.cloudflare/
+*.tsbuildinfo
+next-env.d.ts
+
+# Configuración local y credenciales
+.env*
+!.env.example
+.dev.vars*
+*.pem
+*.key
+*.pfx
+*.p12
+.npmrc
+
+# Archivos de trabajo y del sistema
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+work/
+playwright-report/
+test-results/
